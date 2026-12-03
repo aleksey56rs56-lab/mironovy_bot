@@ -29,6 +29,24 @@ function optional(name) {
   return isPlaceholder(value) ? null : String(value).trim();
 }
 
+function roleIdList(name) {
+  const raw = optional(name);
+  if (!raw) {
+    return [];
+  }
+
+  return raw
+    .split(/[,\s;]+/)
+    .map((value) => value.trim())
+    .filter((value) => /^\d{17,20}$/.test(value));
+}
+
+const familyRoleIdsFromList = roleIdList("FAMILY_ROLE_IDS");
+const familyRoleId = optional("FAMILY_ROLE_ID");
+const familyRoleIds = familyRoleIdsFromList.length
+  ? familyRoleIdsFromList
+  : (familyRoleId ? [familyRoleId] : []);
+
 const activityType = String(process.env.BOT_ACTIVITY_TYPE || "WATCHING").toUpperCase();
 const onlineStatus = String(process.env.BOT_ONLINE_STATUS || "online").toLowerCase();
 
@@ -42,7 +60,8 @@ module.exports = {
   logChannelId: optional("LOG_CHANNEL_ID"),
   ticketCategoryId: optional("TICKET_CATEGORY_ID"),
   guestRoleId: optional("GUEST_ROLE_ID"),
-  familyRoleId: optional("FAMILY_ROLE_ID"),
+  familyRoleId: familyRoleId || null,
+  familyRoleIds,
   activityText: process.env.BOT_ACTIVITY_TEXT || "заявки в Мироновы Famq",
   activityType: ["PLAYING", "WATCHING", "LISTENING", "COMPETING"].includes(activityType)
     ? activityType
