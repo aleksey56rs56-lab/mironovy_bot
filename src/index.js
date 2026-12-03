@@ -94,6 +94,32 @@ const DECISION_LABELS = {
   closed: "Закрыта"
 };
 
+const STATUS_EMOJI = {
+  open: "📩",
+  in_review: "🔍",
+  accepted: "✅",
+  rejected: "❌",
+  closed: "🔒"
+};
+
+const EMBED_DIVIDER = "▬".repeat(28);
+
+function clip(text, max = 1000) {
+  const value = String(text || "").trim();
+  if (!value) {
+    return "—";
+  }
+
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+function quotedAnswer(text) {
+  return clip(text)
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
+}
+
 const ids = {
   panelOpen: "mrf_application_open",
   modalSubmit: "mrf_application_submit",
@@ -263,47 +289,52 @@ function applicationEmbed(application, user = null) {
   const statusText = STATUS_LABELS[application.status] || application.status;
   const decisionText = DECISION_LABELS[application.status] || null;
   const candidate = user ? `${user}` : (isSnowflake(application.userId) ? `<@${application.userId}>` : "Кандидат");
+  const statusEmoji = STATUS_EMOJI[application.status] || "📩";
+
+  const statusColor = application.status === "accepted"
+    ? COLORS.success
+    : application.status === "rejected"
+      ? COLORS.danger
+      : application.status === "in_review"
+        ? COLORS.review
+        : application.status === "closed"
+          ? COLORS.muted
+          : COLORS.accent;
 
   const embed = new EmbedBuilder()
-    .setColor(
-      application.status === "accepted"
-        ? COLORS.success
-        : application.status === "rejected"
-          ? COLORS.danger
-          : application.status === "in_review"
-            ? COLORS.review
-            : application.status === "closed"
-              ? COLORS.muted
-              : COLORS.accent
-    )
-    .setTitle(`Заявка #${application.number || application.id} — ${statusText}`)
-    .setDescription(`${candidate} хочет вступить в семью.`)
+    .setColor(statusColor)
+    .setTitle(`${statusEmoji} Заявка #${application.number || application.id} — ${statusText}`)
+    .setDescription([
+      `${candidate} хочет вступить в семью.`,
+      "",
+      `**Статус:** ${statusText}`,
+      EMBED_DIVIDER
+    ].join("\n"))
     .addFields(
-      { name: "Ник / имя", value: answers.nickname || "Не указано", inline: true },
-      { name: "Возраст", value: answers.age || "Не указано", inline: true },
-      { name: "Онлайн", value: answers.online || "Не указано", inline: true },
-      { name: "Опыт / прошлые семьи", value: answers.experience || "Не указано" },
-      { name: "Почему к нам", value: answers.reason || "Не указано" }
+      { name: "🧑 Ник / имя", value: quotedAnswer(answers.nickname), inline: true },
+      { name: "🎂 Возраст", value: quotedAnswer(answers.age), inline: true },
+      { name: "🕒 Онлайн", value: quotedAnswer(answers.online), inline: true },
+      { name: "📜 Опыт / прошлые семьи", value: quotedAnswer(answers.experience) },
+      { name: "💬 Почему к нам", value: quotedAnswer(answers.reason) }
     )
     .setFooter({ text: `${FAMILY_NAME} • заявка #${application.number || application.id}` })
     .setTimestamp(new Date(application.createdAt));
 
   if (user && typeof user.displayAvatarURL === "function") {
-    embed.setAuthor({
-      name: `${user.username} • ${user.id}`,
-      iconURL: user.displayAvatarURL({ size: 128 })
-    });
+    const avatar = user.displayAvatarURL({ size: 128 });
+    embed.setAuthor({ name: `${user.username} • ${user.id}`, iconURL: avatar });
+    embed.setThumbnail(avatar);
   }
 
   if (application.reviewerId) {
-    embed.addFields({ name: "Рассматривает", value: `<@${application.reviewerId}>`, inline: true });
+    embed.addFields({ name: "👀 Рассматривает", value: `<@${application.reviewerId}>`, inline: true });
   }
 
   if (application.handledBy) {
     if (decisionText) {
-      embed.addFields({ name: "Решение", value: decisionText, inline: true });
+      embed.addFields({ name: "📌 Решение", value: decisionText, inline: true });
     }
-    embed.addFields({ name: "Решение принял", value: `<@${application.handledBy}>`, inline: true });
+    embed.addFields({ name: "🛡 Решение принял", value: `<@${application.handledBy}>`, inline: true });
   }
 
   return embed;
@@ -316,22 +347,26 @@ function reviewButtons(application) {
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`${ids.take}${application.id}`)
-        .setLabel(application.reviewerId ? "На рассмотрении" : "Взять на рассмотрение")
+        .setLabel(application.reviewerId ? "На рассмотрении" : "Взять в работу")
+        .setEmoji("✋")
         .setStyle(ButtonStyle.Primary)
         .setDisabled(closed || Boolean(application.reviewerId)),
       new ButtonBuilder()
         .setCustomId(`${ids.accept}${application.id}`)
         .setLabel("Принять")
+        .setEmoji("✅")
         .setStyle(ButtonStyle.Success)
         .setDisabled(closed),
       new ButtonBuilder()
         .setCustomId(`${ids.reject}${application.id}`)
         .setLabel("Отклонить")
+        .setEmoji("❌")
         .setStyle(ButtonStyle.Danger)
         .setDisabled(closed),
       new ButtonBuilder()
         .setCustomId(`${ids.close}${application.id}`)
         .setLabel("Закрыть")
+        .setEmoji("🔒")
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(closed)
     )
@@ -412,8 +447,12 @@ async function refreshApplicationMessage(application) {
     return;
   }
 
+  const user = isSnowflake(application.userId)
+    ? await client.users.fetch(application.userId).catch(() => null)
+    : null;
+
   await message.edit({
-    embeds: [applicationEmbed(application)],
+    embeds: [applicationEmbed(application, user)],
     components: reviewButtons(application)
   }).catch(() => null);
 }
@@ -642,18 +681,32 @@ async function handleDecision(interaction, status) {
   log.info(`Заявка #${updated.number} — ${status}, решение: ${interaction.user.tag}`);
 
   let roleNote = "";
-  if (status === "accepted" && config.familyRoleId && isSnowflake(application.userId)) {
+  const rolesToAdd = config.familyRoleIds || [];
+  if (status === "accepted" && rolesToAdd.length && isSnowflake(application.userId)) {
     const member = await interaction.guild.members.fetch(application.userId).catch(() => null);
     if (!member) {
-      roleNote = " Участник не найден на сервере — роль не выдана.";
+      roleNote = " Участник не найден на сервере — роли не выданы.";
     } else {
-      const roleAdded = await member.roles.add(config.familyRoleId).catch((error) => {
-        log.warn(`Не удалось выдать роль: ${error.message}`);
-        return null;
-      });
-      if (!roleAdded) {
-        roleNote = " Не удалось выдать семейную роль — проверьте права бота и позицию роли.";
-      } else if (!config.guestRoleId) {
+      const failedRoles = [];
+
+      for (const roleId of rolesToAdd) {
+        const roleAdded = await member.roles.add(roleId).catch((error) => {
+          log.warn(`Не удалось выдать роль ${roleId}: ${error.message}`);
+          return null;
+        });
+
+        if (!roleAdded) {
+          failedRoles.push(roleId);
+        } else {
+          log.info(`Роль ${roleId} выдана ${member.user.tag}`);
+        }
+      }
+
+      if (failedRoles.length) {
+        roleNote = ` Не удалось выдать роли: ${failedRoles.map((roleId) => `<@&${roleId}>`).join(", ")} — проверьте права бота и позицию ролей.`;
+      }
+
+      if (!config.guestRoleId) {
         log.warn("GUEST_ROLE_ID не задан в окружении — роль гостя не снимается.");
       } else if (!member.roles.cache.has(config.guestRoleId)) {
         log.info(`У ${member.user.tag} нет роли гостя — снимать нечего.`);
@@ -663,7 +716,7 @@ async function handleDecision(interaction, status) {
           return null;
         });
         if (!removed) {
-          roleNote = " Не удалось снять роль гостя — проверьте права бота и позицию роли.";
+          roleNote += " Не удалось снять роль гостя — проверьте права бота и позицию роли.";
         } else {
           log.info(`Роль гостя снята с ${member.user.tag}`);
         }
@@ -758,7 +811,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   }
 
   log.info(`Сервер: ${guild.name} (${guild.id})`);
-  log.info(`Роли: семейная=${config.familyRoleId || "нет"}, гость=${config.guestRoleId || "нет"}, категория тикетов=${config.ticketCategoryId || "нет"}`);
+  log.info(`Роли: при принятии=${(config.familyRoleIds || []).join(", ") || "нет"}, снимается=${config.guestRoleId || "нет"}, категория тикетов=${config.ticketCategoryId || "нет"}`);
 
   if (!config.applicationChannelId && !config.logChannelId) {
     log.warn("Не задан APPLICATION_CHANNEL_ID — заявки некуда отправлять.");
