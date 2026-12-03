@@ -603,6 +603,8 @@ async function handleTake(interaction) {
     components: reviewButtons(updated)
   });
 
+  await refreshApplicationMessage(updated);
+
   const dmSent = await sendCandidateMessage(application.userId, candidateEmbed("review", updated, interaction.user));
   if (dmSent === false) {
     await interaction.followUp({
@@ -651,13 +653,19 @@ async function handleDecision(interaction, status) {
       });
       if (!roleAdded) {
         roleNote = " Не удалось выдать семейную роль — проверьте права бота и позицию роли.";
-      } else if (config.guestRoleId && member.roles.cache.has(config.guestRoleId)) {
+      } else if (!config.guestRoleId) {
+        log.warn("GUEST_ROLE_ID не задан в окружении — роль гостя не снимается.");
+      } else if (!member.roles.cache.has(config.guestRoleId)) {
+        log.info(`У ${member.user.tag} нет роли гостя — снимать нечего.`);
+      } else {
         const removed = await member.roles.remove(config.guestRoleId).catch((error) => {
           log.warn(`Не удалось снять роль гостя: ${error.message}`);
           return null;
         });
         if (!removed) {
           roleNote = " Не удалось снять роль гостя — проверьте права бота и позицию роли.";
+        } else {
+          log.info(`Роль гостя снята с ${member.user.tag}`);
         }
       }
     }
@@ -668,6 +676,7 @@ async function handleDecision(interaction, status) {
     components: reviewButtons(updated)
   });
 
+  await refreshApplicationMessage(updated);
   await deleteTicketChannel(interaction.guild, updated, DECISION_LABELS[status] || status);
 
   const dmSent = await sendCandidateMessage(application.userId, candidateEmbed(status, updated, interaction.user));
@@ -749,6 +758,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   }
 
   log.info(`Сервер: ${guild.name} (${guild.id})`);
+  log.info(`Роли: семейная=${config.familyRoleId || "нет"}, гость=${config.guestRoleId || "нет"}, категория тикетов=${config.ticketCategoryId || "нет"}`);
 
   if (!config.applicationChannelId && !config.logChannelId) {
     log.warn("Не задан APPLICATION_CHANNEL_ID — заявки некуда отправлять.");
