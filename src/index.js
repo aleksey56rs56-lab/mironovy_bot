@@ -1,4 +1,4 @@
-﻿const {
+const {
   Client,
   GatewayIntentBits,
   Partials,
@@ -12,6 +12,7 @@
   TextInputStyle,
   MessageFlags,
   PermissionFlagsBits,
+  ChannelType,
   AttachmentBuilder
 } = require("discord.js");
 
@@ -417,6 +418,106 @@ async function refreshApplicationMessage(application) {
   }).catch(() => null);
 }
 
+function ticketName(application) {
+  const raw = String(application.answers?.nickname || "кандидат")
+    .toLowerCase()
+    .replace(/[^a-zа-яё0-9]+/gi, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 20) || "кандидат";
+
+  return `заявка-${application.number || application.id}-${raw}`.slice(0, 95);
+}
+
+async function createTicketChannel(guild, application, user) {
+  if (!config.ticketCategoryId) {
+    return null;
+  }
+
+  const category = guild.channels.cache.get(config.ticketCategoryId);
+  if (!category) {
+    log.warn(`Категория тикетов ${config.ticketCategoryId} не найдена — тикет не создан.`);
+    return null;
+  }
+
+  const overwrites = [
+    {
+      id: guild.id,
+      deny: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageChannels,
+        PermissionFlagsBits.EmbedLinks,
+        PermissionFlagsBits.AttachFiles
+      ]
+    },
+    {
+      id: application.userId,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.AttachFiles
+      ]
+    }
+  ];
+
+  if (config.responsibleRoleId) {
+    overwrites.push({
+      id: config.responsibleRoleId,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.EmbedLinks,
+        PermissionFlagsBits.AttachFiles
+      ]
+    });
+  }
+
+  const channel = await guild.channels.create({
+    name: ticketName(application),
+    type: ChannelType.GuildText,
+    parent: config.ticketCategoryId,
+    topic: `Заявка #${application.number || application.id} • ${user.tag}`,
+    permissionOverwrites: overwrites
+  }).catch((error) => {
+    log.error(`Не удалось создать тикет: ${error.message}`);
+    return null;
+  });
+
+  if (!channel) {
+    return null;
+  }
+
+  await channel.send({
+    content: `${user} — здесь можно общаться с составом семьи по своей заявке.`,
+    embeds: [applicationEmbed(application, user)],
+    components: reviewButtons(application)
+  }).catch((error) => log.warn(`Не удалось отправить анкету в тикет: ${error.message}`));
+
+  return channel;
+}
+
+async function deleteTicketChannel(guild, application, reason) {
+  if (!application.ticketChannelId) {
+    return;
+  }
+
+  const channel = await guild.channels.fetch(application.ticketChannelId).catch(() => null);
+  if (!channel) {
+    return;
+  }
+
+  await channel.delete(`Заявка #${application.number || application.id}: ${reason}`)
+    .catch((error) => log.warn(`Не удалось удалить тикет: ${error.message}`));
+}
+
 async function handleApplicationSubmit(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -459,6 +560,12 @@ async function handleApplicationSubmit(interaction) {
 
   store.updateApplication(application.id, { messageId: message.id, channelId: reviewChannel.id });
   log.info(`Новая заявка #${application.number} от ${interaction.user.tag}`);
+
+  const ticket = await createTicketChannel(interaction.guild, store.getApplication(application.id), interaction.user);
+  if (ticket) {
+    store.updateApplication(application.id, { ticketChannelId: ticket.id });
+    log.info(`Тикет заявки #${application.number}: ${ticket.name} (${ticket.id})`);
+  }
 
   const dmSent = await sendCandidateMessage(interaction.user.id, candidateEmbed("submitted", application));
   await interaction.editReply(dmSent
@@ -544,6 +651,14 @@ async function handleDecision(interaction, status) {
       });
       if (!roleAdded) {
         roleNote = " Не удалось выдать семейную роль — проверьте права бота и позицию роли.";
+      } else if (config.guestRoleId && member.roles.cache.has(config.guestRoleId)) {
+        const removed = await member.roles.remove(config.guestRoleId).catch((error) => {
+          log.warn(`Не удалось снять роль гостя: ${error.message}`);
+          return null;
+        });
+        if (!removed) {
+          roleNote = " Не удалось снять роль гостя — проверьте права бота и позицию роли.";
+        }
       }
     }
   }
@@ -552,6 +667,8 @@ async function handleDecision(interaction, status) {
     embeds: [applicationEmbed(updated)],
     components: reviewButtons(updated)
   });
+
+  await deleteTicketChannel(interaction.guild, updated, DECISION_LABELS[status] || status);
 
   const dmSent = await sendCandidateMessage(application.userId, candidateEmbed(status, updated, interaction.user));
   if (dmSent === false) {
