@@ -40,6 +40,8 @@ module.exports = {
   responsibleRoleId: required("RESPONSIBLE_ROLE_ID", "роль состава, которая рассматривает заявки"),
   applicationChannelId: optional("APPLICATION_CHANNEL_ID"),
   logChannelId: optional("LOG_CHANNEL_ID"),
+  ticketCategoryId: optional("TICKET_CATEGORY_ID"),
+  guestRoleId: optional("GUEST_ROLE_ID"),
   familyRoleId: optional("FAMILY_ROLE_ID"),
   activityText: process.env.BOT_ACTIVITY_TEXT || "заявки в Мироновы Famq",
   activityType: ["PLAYING", "WATCHING", "LISTENING", "COMPETING"].includes(activityType)
