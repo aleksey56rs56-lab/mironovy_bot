@@ -1,0 +1,27 @@
+{
+  "nextApplicationNumber": 2,
+  "applications": {
+    "1": {
+      "id": "1",
+      "number": 1,
+      "userId": "323833817175556106",
+      "answers": {
+        "nickname": "21312",
+        "age": "312312321",
+        "online": "312321312",
+        "experience": "321321321",
+        "reason": "3213213213213123"
+      },
+      "source": "discord",
+      "status": "rejected",
+      "createdAt": "2026-12-03T00:53:02.475Z",
+      "messageId": "1577850122891567135",
+      "channelId": "1577849202069868695",
+      "updatedAt": "2026-12-03T00:53:37.299Z",
+      "reviewerId": "323833817175556106",
+      "reviewedAt": "2026-12-03T00:53:20.786Z",
+      "handledBy": "323833817175556106",
+      "closedAt": "2026-12-03T00:53:37.298Z"
+    }
+  }
+}
