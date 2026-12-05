@@ -102,7 +102,39 @@ const STATUS_EMOJI = {
   closed: "🔒"
 };
 
+const STATUS_BADGE = {
+  open: "🟡 Ожидает рассмотрения",
+  in_review: "🔵 На рассмотрении",
+  accepted: "🟢 Принята",
+  rejected: "🔴 Отклонена",
+  closed: "⚪ Закрыта"
+};
+
 const EMBED_DIVIDER = "▬".repeat(28);
+
+function applicationNumber(application) {
+  return String(application.number || application.id || 0).padStart(3, "0");
+}
+
+function formatDate(value) {
+  if (!value) {
+    return null;
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: config.timezone || "Asia/Yekaterinburg"
+  }).format(date);
+}
 
 function clip(text, max = 1000) {
   const value = String(text || "").trim();
@@ -188,10 +220,12 @@ const PANEL_DESCRIPTION = [
 function panelEmbed() {
   const embed = new EmbedBuilder()
     .setColor(PANEL_COLOR)
-    .setDescription(PANEL_DESCRIPTION);
+    .setDescription(PANEL_DESCRIPTION)
+    .setFooter({ text: `${FAMILY_NAME} • набор в семью открыт` })
+    .setTimestamp();
 
   if (hasPanelLogo()) {
-    embed.setThumbnail(`attachment://${PANEL_LOGO_NAME}`);
+    embed.setAuthor({ name: FAMILY_NAME, iconURL: `attachment://${PANEL_LOGO_NAME}` });
   }
 
   if (hasPanelBanner() && config.panelBannerMode === "embed") {
@@ -286,10 +320,13 @@ function applicationModal() {
 
 function applicationEmbed(application, user = null) {
   const answers = application.answers || {};
-  const statusText = STATUS_LABELS[application.status] || application.status;
+  const number = applicationNumber(application);
+  const statusBadge = STATUS_BADGE[application.status] || "📩 Заявка";
   const decisionText = DECISION_LABELS[application.status] || null;
   const candidate = user ? `${user}` : (isSnowflake(application.userId) ? `<@${application.userId}>` : "Кандидат");
   const statusEmoji = STATUS_EMOJI[application.status] || "📩";
+  const decidedAt = formatDate(application.closedAt);
+  const createdAt = formatDate(application.createdAt);
 
   const statusColor = application.status === "accepted"
     ? COLORS.success
@@ -301,13 +338,20 @@ function applicationEmbed(application, user = null) {
           ? COLORS.muted
           : COLORS.accent;
 
+  const footerParts = [FAMILY_NAME, `заявка #${number}`];
+  if (decidedAt) {
+    footerParts.push(decidedAt);
+  } else if (createdAt) {
+    footerParts.push(createdAt);
+  }
+
   const embed = new EmbedBuilder()
     .setColor(statusColor)
-    .setTitle(`${statusEmoji} Заявка #${application.number || application.id} — ${statusText}`)
+    .setTitle(`${statusEmoji} Заявка #${number}`)
     .setDescription([
-      `${candidate} хочет вступить в семью.`,
+      `${candidate} — кандидат на вступление в семью.`,
       "",
-      `**Статус:** ${statusText}`,
+      `**Статус:** ${statusBadge}`,
       EMBED_DIVIDER
     ].join("\n"))
     .addFields(
@@ -317,8 +361,8 @@ function applicationEmbed(application, user = null) {
       { name: "📜 Опыт / прошлые семьи", value: quotedAnswer(answers.experience) },
       { name: "💬 Почему к нам", value: quotedAnswer(answers.reason) }
     )
-    .setFooter({ text: `${FAMILY_NAME} • заявка #${application.number || application.id}` })
-    .setTimestamp(new Date(application.createdAt));
+    .setFooter({ text: footerParts.join(" • ") })
+    .setTimestamp(new Date(application.closedAt || application.createdAt || Date.now()));
 
   if (user && typeof user.displayAvatarURL === "function") {
     const avatar = user.displayAvatarURL({ size: 128 });
@@ -332,7 +376,11 @@ function applicationEmbed(application, user = null) {
 
   if (application.handledBy) {
     if (decisionText) {
-      embed.addFields({ name: "📌 Решение", value: decisionText, inline: true });
+      embed.addFields({
+        name: "📌 Решение",
+        value: decidedAt ? `${decisionText}\n${decidedAt}` : decisionText,
+        inline: true
+      });
     }
     embed.addFields({ name: "🛡 Решение принял", value: `<@${application.handledBy}>`, inline: true });
   }
@@ -374,44 +422,88 @@ function reviewButtons(application) {
 }
 
 function candidateEmbed(type, application, reviewer = null) {
+  const number = applicationNumber(application);
+  const dateText = formatDate(application.closedAt || application.createdAt);
+  const footer = [FAMILY_NAME, `заявка #${number}`, dateText].filter(Boolean).join(" • ");
+
   const embed = new EmbedBuilder()
-    .setTitle(`Заявка в семью ${FAMILY_NAME}`)
-    .setFooter({ text: `Заявка #${application.number || application.id}` })
+    .setFooter({ text: footer })
     .setTimestamp();
 
   if (type === "submitted") {
     return embed
       .setColor(COLORS.info)
-      .setDescription("Здравствуйте! Ваша заявка отправлена составу семьи на рассмотрение.\n\nЕсли понадобится дополнительная информация, с вами свяжутся в личных сообщениях.")
-      .setFooter({ text: "Спасибо за обращение" });
+      .setTitle("📩 Заявка отправлена")
+      .setDescription([
+        "Здравствуйте! Ваша заявка находится на рассмотрении состава семьи.",
+        "",
+        EMBED_DIVIDER,
+        "**Что дальше:**",
+        "• состав семьи изучит анкету и свяжется с вами;",
+        "• если понадобятся уточнения — вам напишут в личные сообщения;",
+        "• обычно ответ приходит в течение суток.",
+        "",
+        "_Спасибо за интерес к семье_"
+      ].join("\n"));
   }
 
   if (type === "review") {
     const reviewerMention = reviewer?.id ? `<@${reviewer.id}>` : "ответственный";
     return embed
       .setColor(COLORS.review)
-      .setDescription(`Здравствуйте! Вашу заявку взяли в работу.\n\nРассматривает: ${reviewerMention}.\n\nПожалуйста, ожидайте ответа. Спасибо за терпение.`)
-      .setFooter({ text: "Мы внимательно изучим вашу анкету" });
+      .setTitle("🔍 Заявка взята в работу")
+      .setDescription([
+        "Здравствуйте! Ваша заявка находится на рассмотрении.",
+        "",
+        `**Рассматривает:** ${reviewerMention}`,
+        EMBED_DIVIDER,
+        "Если есть вопросы — можете задать их здесь, в ответ на это сообщение.",
+        "Пожалуйста, ожидайте ответа. Спасибо за терпение."
+      ].join("\n"));
   }
 
   if (type === "accepted") {
     return embed
       .setColor(COLORS.success)
-      .setDescription("Здравствуйте! Мы рассмотрели вашу заявку и готовы принять вас в семью.\n\nДобро пожаловать в семью!")
-      .setFooter({ text: FAMILY_NAME });
+      .setTitle("🎉 Добро пожаловать в семью")
+      .setDescription([
+        "Здравствуйте! Мы рассмотрели вашу заявку и приняли вас в семью «Мироновы».",
+        "",
+        EMBED_DIVIDER,
+        "**Что сделать сейчас:**",
+        "• сменить ник по форме `Ник в игре | Статик`;",
+        "• пример: `Алексей Миронов | 128391`;",
+        "• заглянуть в чат семьи и поздороваться.",
+        "",
+        "_Если что-то непонятно — напишите составу, поможем._"
+      ].join("\n"));
   }
 
   if (type === "rejected") {
     return embed
       .setColor(COLORS.danger)
-      .setDescription("Здравствуйте! Мы рассмотрели вашу заявку, но сейчас не готовы её одобрить.\n\nСпасибо за интерес и потраченное время.")
-      .setFooter({ text: "Желаем вам удачи" });
+      .setTitle("📭 Заявка отклонена")
+      .setDescription([
+        "Здравствуйте! Мы рассмотрели вашу заявку, но сейчас не готовы её одобрить.",
+        "",
+        EMBED_DIVIDER,
+        "Это не оценка вас как человека — просто сейчас семья не может принять ещё одного участника.",
+        "Вы можете подать заявку позже, когда у семьи появится место.",
+        "",
+        "_Спасибо за уделённое время и интерес._"
+      ].join("\n"));
   }
 
   return embed
     .setColor(COLORS.muted)
-    .setDescription("Здравствуйте! Ваша заявка закрыта.\n\nСпасибо за интерес и потраченное время.")
-    .setFooter({ text: "Желаем вам удачи" });
+    .setTitle("🔒 Заявка закрыта")
+    .setDescription([
+      "Здравствуйте! Ваша заявка закрыта.",
+      "",
+      "Если это произошло по ошибке — напишите составу семьи.",
+      "",
+      "_Спасибо за интерес._"
+    ].join("\n"));
 }
 
 async function sendCandidateMessage(userId, embed) {
@@ -466,6 +558,36 @@ function ticketName(application) {
     .slice(0, 20) || "кандидат";
 
   return `заявка-${application.number || application.id}-${raw}`.slice(0, 95);
+}
+
+function ticketGreetingEmbed(application, user = null) {
+  const number = applicationNumber(application);
+  const avatar = user && typeof user.displayAvatarURL === "function"
+    ? user.displayAvatarURL({ size: 128 })
+    : null;
+
+  const embed = new EmbedBuilder()
+    .setColor(COLORS.info)
+    .setTitle("👋 Здравствуйте!")
+    .setDescription([
+      `Ваша заявка **#${number}** находится на рассмотрении состава семьи.`,
+      "",
+      EMBED_DIVIDER,
+      "**В этом канале можно:**",
+      "• задать вопросы по заявке;",
+      "• уточнить детали анкеты;",
+      "• договориться о голосовом собеседовании.",
+      "",
+      "Состав семьи подключится к диалогу в ближайшее время. Пожалуйста, не удаляйте сообщения — по ним принимается решение."
+    ].join("\n"))
+    .setFooter({ text: `${FAMILY_NAME} • личный канал по заявке` })
+    .setTimestamp();
+
+  if (avatar) {
+    embed.setAuthor({ name: user.username, iconURL: avatar });
+  }
+
+  return embed;
 }
 
 async function createTicketChannel(guild, application, user) {
@@ -535,7 +657,11 @@ async function createTicketChannel(guild, application, user) {
   }
 
   await channel.send({
-    content: `${user} — здесь можно общаться с составом семьи по своей заявке.`,
+    content: `${user} — это ваш личный канал по заявке.`,
+    embeds: [ticketGreetingEmbed(application, user)]
+  }).catch((error) => log.warn(`Не удалось отправить приветствие в тикет: ${error.message}`));
+
+  await channel.send({
     embeds: [applicationEmbed(application, user)],
     components: reviewButtons(application)
   }).catch((error) => log.warn(`Не удалось отправить анкету в тикет: ${error.message}`));
