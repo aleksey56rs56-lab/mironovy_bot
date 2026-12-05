@@ -30,6 +30,13 @@ if (!lock.ok) {
   process.exit(1);
 }
 
+let renderApplicationCard = null;
+try {
+  ({ renderApplicationCard } = require("./application-card"));
+} catch (error) {
+  log.warn(`Модуль карточек недоступен: ${error.message} — будет использован эмбед.`);
+}
+
 const FAMILY_NAME = "Мироновы Famq";
 
 const PANEL_BANNER_PATH = path.join(__dirname, "..", "assets", "panel-banner.png");
@@ -524,6 +531,56 @@ async function sendCandidateMessage(userId, embed) {
     });
 }
 
+const nameCache = new Map();
+
+async function resolveDisplayName(userId) {
+  if (!isSnowflake(userId)) {
+    return null;
+  }
+
+  if (nameCache.has(userId)) {
+    return nameCache.get(userId);
+  }
+
+  const user = await client.users.fetch(userId).catch(() => null);
+  const name = user ? (user.globalName || user.username) : null;
+
+  if (name) {
+    nameCache.set(userId, name);
+  }
+
+  return name;
+}
+
+async function applicationPayload(application, user = null) {
+  let candidate = user;
+
+  if (!candidate && isSnowflake(application.userId)) {
+    candidate = await client.users.fetch(application.userId).catch(() => null);
+  }
+
+  if (config.cardMode !== "embed" && renderApplicationCard) {
+    try {
+      const buffer = await renderApplicationCard({
+        application,
+        user: candidate,
+        familyName: FAMILY_NAME,
+        timezone: config.timezone,
+        reviewerName: await resolveDisplayName(application.handledBy || application.reviewerId)
+      });
+
+      return {
+        files: [new AttachmentBuilder(buffer, { name: `zayavka-${applicationNumber(application)}.png` })],
+        embeds: []
+      };
+    } catch (error) {
+      log.warn(`Не удалось отрисовать карточку заявки: ${error.message}`);
+    }
+  }
+
+  return { embeds: [applicationEmbed(application, candidate)] };
+}
+
 async function refreshApplicationMessage(application) {
   if (!application.channelId || !application.messageId) {
     return;
@@ -539,12 +596,10 @@ async function refreshApplicationMessage(application) {
     return;
   }
 
-  const user = isSnowflake(application.userId)
-    ? await client.users.fetch(application.userId).catch(() => null)
-    : null;
+  const payload = await applicationPayload(application);
 
   await message.edit({
-    embeds: [applicationEmbed(application, user)],
+    ...payload,
     components: reviewButtons(application)
   }).catch(() => null);
 }
@@ -662,7 +717,7 @@ async function createTicketChannel(guild, application, user) {
   }).catch((error) => log.warn(`Не удалось отправить приветствие в тикет: ${error.message}`));
 
   await channel.send({
-    embeds: [applicationEmbed(application, user)],
+    ...await applicationPayload(application, user),
     components: reviewButtons(application)
   }).catch((error) => log.warn(`Не удалось отправить анкету в тикет: ${error.message}`));
 
@@ -710,7 +765,7 @@ async function handleApplicationSubmit(interaction) {
 
   const message = await reviewChannel.send({
     content: `<@&${config.responsibleRoleId}> ${interaction.user}`,
-    embeds: [applicationEmbed(application, interaction.user)],
+    ...await applicationPayload(application, interaction.user),
     components: reviewButtons(application),
     allowedMentions: { roles: [config.responsibleRoleId], users: [interaction.user.id] }
   }).catch((error) => {
@@ -764,7 +819,7 @@ async function handleTake(interaction) {
   });
 
   await interaction.update({
-    embeds: [applicationEmbed(updated)],
+    ...await applicationPayload(updated),
     components: reviewButtons(updated)
   });
 
@@ -851,7 +906,7 @@ async function handleDecision(interaction, status) {
   }
 
   await interaction.update({
-    embeds: [applicationEmbed(updated)],
+    ...await applicationPayload(updated),
     components: reviewButtons(updated)
   });
 
