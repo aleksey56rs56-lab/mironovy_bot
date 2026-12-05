@@ -310,7 +310,7 @@ function applicationModal() {
 
   const reason = new TextInputBuilder()
     .setCustomId("reason")
-    .setLabel("Почему хочешь к нам?")
+    .setLabel("Почему именно мы?")
     .setStyle(TextInputStyle.Paragraph)
     .setMinLength(10)
     .setMaxLength(700)
@@ -366,7 +366,7 @@ function applicationEmbed(application, user = null) {
       { name: "🎂 Возраст", value: quotedAnswer(answers.age), inline: true },
       { name: "🕒 Онлайн", value: quotedAnswer(answers.online), inline: true },
       { name: "📜 Опыт / прошлые семьи", value: quotedAnswer(answers.experience) },
-      { name: "💬 Почему к нам", value: quotedAnswer(answers.reason) }
+      { name: "💬 Почему именно мы", value: quotedAnswer(answers.reason) }
     )
     .setFooter({ text: footerParts.join(" • ") })
     .setTimestamp(new Date(application.closedAt || application.createdAt || Date.now()));
