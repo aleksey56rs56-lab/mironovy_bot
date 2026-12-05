@@ -70,6 +70,7 @@ module.exports = {
     ? onlineStatus
     : "online",
   commandScope: String(process.env.COMMAND_SCOPE || "guild").toLowerCase(),
+  timezone: String(process.env.TIMEZONE || "Asia/Yekaterinburg").trim(),
   panelBannerMode: ["embed", "attachment", "off"].includes(String(process.env.PANEL_BANNER_MODE || "").trim().toLowerCase())
     ? String(process.env.PANEL_BANNER_MODE).trim().toLowerCase()
     : "off"
