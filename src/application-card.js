@@ -2,12 +2,10 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { createCanvas, GlobalFonts, loadImage } = require("@napi-rs/canvas");
 
-const WIDTH = 900;
-const PAD_X = 34;
+const WIDTH = 600;
+const PAD_X = 26;
 const CONTENT_X = PAD_X;
 const CONTENT_WIDTH = WIDTH - PAD_X * 2;
-const LABEL_COLUMN = 190;
-const LABEL_GAP = 18;
 
 const FONT_DIR = path.join(__dirname, "..", "assets", "fonts");
 const LOGO_PATH = path.join(__dirname, "..", "assets", "panel-logo.png");
@@ -69,28 +67,26 @@ const bold = resolveFamily("bold");
 
 const FONTS = {
   name: `800 36px ${bold}`,
-  tagline: `600 10px ${semibold}`,
-  topbar: `600 10px ${semibold}`,
-  pill: `600 12px ${semibold}`,
-  label: `700 12.5px ${bold}`,
-  section: `800 13px ${bold}`,
-  value: `600 18px ${semibold}`,
-  body: `400 16px ${regular}`,
-  footer: `600 11px ${semibold}`,
-  footerStrong: `800 12px ${bold}`,
-  initials: `700 30px ${bold}`
+  tagline: `600 11px ${semibold}`,
+  topbar: `700 11px ${bold}`,
+  pill: `700 14px ${bold}`,
+  label: `700 18px ${bold}`,
+  section: `800 18px ${bold}`,
+  value: `600 26px ${semibold}`,
+  body: `400 25px ${regular}`,
+  footer: `700 12px ${bold}`,
+  footerStrong: `800 14px ${bold}`,
+  initials: `700 36px ${bold}`
 };
 
 const COLORS = {
-  text: "#eceff4",
   value: "#f7f9fc",
   valueMuted: "#dde4ec",
-  label: "#a3aebb",
-  body: "#d3dbe5",
-  topbar: "#7b8592",
+  body: "#dde4ec",
+  topbar: "#8b95a2",
   footer: "#6f7a86",
-  hairline: "rgba(255,255,255,0.07)",
-  divider: "rgba(255,255,255,0.09)",
+  hairline: "rgba(255,255,255,0.08)",
+  divider: "rgba(255,255,255,0.10)",
   cardBorder: "rgba(255,255,255,0.10)"
 };
 
@@ -101,6 +97,8 @@ const STATUS = {
   rejected: { label: "Отклонена", accent: "#ff7a70" },
   closed: { label: "Закрыта", accent: "#9aa6b6" }
 };
+
+const CHIP_HEIGHT = 44;
 
 const measureCanvas = createCanvas(16, 16);
 const measureCtx = measureCanvas.getContext("2d");
@@ -227,7 +225,7 @@ function drawCrown(ctx, x, y, width, color) {
   ctx.translate(x, y);
   ctx.scale(scale, scale);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6 / scale * 1;
+  ctx.lineWidth = 1.6;
   ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(2, 17);
@@ -244,35 +242,26 @@ function drawCrown(ctx, x, y, width, color) {
   ctx.restore();
 }
 
-function drawTick(ctx, x, y, height) {
-  const gradient = ctx.createLinearGradient(x, y, x, y + height);
-  gradient.addColorStop(0, "#eef3f9");
-  gradient.addColorStop(1, "#6f7a86");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(x, y, 2, height);
-}
-
 function drawChip(ctx, x, y, text, font, tracking) {
   const textWidth = trackedWidth(font, text, tracking);
-  const height = 30;
-  const width = Math.ceil(textWidth) + 36;
+  const width = Math.ceil(textWidth) + 46;
 
-  drawRoundedRect(ctx, x, y, width, height, 7);
-  ctx.fillStyle = "rgba(255,255,255,0.05)";
+  drawRoundedRect(ctx, x, y, width, CHIP_HEIGHT, 9);
+  ctx.fillStyle = "rgba(255,255,255,0.055)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.18)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.20)";
+  ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  const tick = ctx.createLinearGradient(x, y + 7, x, y + height - 7);
+  const tick = ctx.createLinearGradient(x, y + 11, x, y + CHIP_HEIGHT - 11);
   tick.addColorStop(0, "#f6f9fc");
   tick.addColorStop(1, "#7f8b98");
   ctx.fillStyle = tick;
-  ctx.fillRect(x + 11, y + 7, 2, height - 14);
+  ctx.fillRect(x + 14, y + 11, 3, CHIP_HEIGHT - 22);
 
   ctx.font = font;
-  ctx.fillStyle = "#c6d0db";
-  drawTracked(ctx, text, x + 20, y + 9, tracking);
+  ctx.fillStyle = "#cbd5e0";
+  drawTracked(ctx, text, x + 26, y + 13, tracking);
 
   return width;
 }
@@ -357,18 +346,18 @@ async function renderApplicationCard({ application, user = null, familyName = "�
     { title: "Опыт / прошлые семьи", text: answers.experience },
     { title: "Почему именно мы", text: answers.reason }
   ].map((section) => {
-    const lines = wrapLines(section.text || "—", FONTS.body, CONTENT_WIDTH - 36, 0);
-    return { ...section, lines, height: 30 + 12 + 16 + lines.length * 27 + 16 };
+    const lines = wrapLines(section.text || "—", FONTS.body, CONTENT_WIDTH - 40, 0);
+    return { ...section, lines, height: CHIP_HEIGHT + 14 + 18 + lines.length * 38 + 18 };
   });
 
-  const topbarHeight = 46;
-  const headerTop = topbarHeight + 30;
-  const avatarSize = 92;
-  const rowsStart = headerTop + avatarSize + 26;
+  const topbarHeight = 52;
+  const headerTop = topbarHeight + 26;
+  const avatarSize = 84;
+  const rowsStart = headerTop + avatarSize + 28;
 
   const rowLayout = rows.map((row) => {
-    const lines = wrapLines(row.value, FONTS.value, CONTENT_WIDTH, 4);
-    return { ...row, lines, height: 16 + 30 + 12 + lines.length * 28 + 18 };
+    const lines = wrapLines(row.value, FONTS.value, CONTENT_WIDTH, 5);
+    return { ...row, lines, height: 16 + CHIP_HEIGHT + 14 + lines.length * 34 + 20 };
   });
 
   let cursor = rowsStart;
@@ -379,15 +368,15 @@ async function renderApplicationCard({ application, user = null, familyName = "�
   });
 
   const sectionOffsets = sections.map((section) => {
-    cursor += 24;
+    cursor += 30;
     const top = cursor;
     cursor += section.height;
     return top;
   });
 
-  cursor += 26;
+  cursor += 30;
   const footerLineY = cursor;
-  cursor += 1 + 16 + 16 + 18;
+  cursor += 1 + 18 + 18 + 22;
 
   const height = Math.ceil(cursor);
   const canvas = createCanvas(WIDTH, height);
@@ -402,19 +391,19 @@ async function renderApplicationCard({ application, user = null, familyName = "�
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, WIDTH, height);
 
-  const glowTop = ctx.createRadialGradient(WIDTH * 0.2, -40, 10, WIDTH * 0.2, -40, 520);
+  const glowTop = ctx.createRadialGradient(WIDTH * 0.2, -40, 10, WIDTH * 0.2, -40, 420);
   glowTop.addColorStop(0, "rgba(180,196,212,0.10)");
   glowTop.addColorStop(1, "rgba(180,196,212,0)");
   ctx.fillStyle = glowTop;
   ctx.fillRect(0, 0, WIDTH, height);
 
-  const glowSide = ctx.createRadialGradient(WIDTH * 1.05, 40, 10, WIDTH * 1.05, 40, 480);
+  const glowSide = ctx.createRadialGradient(WIDTH * 1.05, 40, 10, WIDTH * 1.05, 40, 400);
   glowSide.addColorStop(0, "rgba(150,166,184,0.09)");
   glowSide.addColorStop(1, "rgba(150,166,184,0)");
   ctx.fillStyle = glowSide;
   ctx.fillRect(0, 0, WIDTH, height);
 
-  const glowBottom = ctx.createRadialGradient(WIDTH * 0.5, height * 1.18, 10, WIDTH * 0.5, height * 1.18, 520);
+  const glowBottom = ctx.createRadialGradient(WIDTH * 0.5, height * 1.18, 10, WIDTH * 0.5, height * 1.18, 460);
   glowBottom.addColorStop(0, "rgba(120,134,150,0.10)");
   glowBottom.addColorStop(1, "rgba(120,134,150,0)");
   ctx.fillStyle = glowBottom;
@@ -423,13 +412,13 @@ async function renderApplicationCard({ application, user = null, familyName = "�
   const logo = await loadLogo();
   if (logo) {
     ctx.save();
-    ctx.globalAlpha = 0.05;
-    const size = 460;
+    ctx.globalAlpha = 0.055;
+    const size = 420;
     ctx.beginPath();
-    ctx.arc(WIDTH - 90, height - 60, size / 2, 0, Math.PI * 2);
+    ctx.arc(WIDTH - 70, height - 50, size / 2, 0, Math.PI * 2);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(logo, WIDTH - 90 - size / 2, height - 60 - size / 2, size, size);
+    ctx.drawImage(logo, WIDTH - 70 - size / 2, height - 50 - size / 2, size, size);
     ctx.restore();
   }
 
@@ -439,14 +428,37 @@ async function renderApplicationCard({ application, user = null, familyName = "�
 
   ctx.font = FONTS.topbar;
   ctx.fillStyle = COLORS.topbar;
-  drawTracked(ctx, "РОССИЯ · ОНЛАЙН", CONTENT_X, 17, 2.4);
+  drawTracked(ctx, `ЗАЯВКА #${number}`, CONTENT_X, 19, 2.4);
 
-  const numberLabel = `ЗАЯВКА #${number}`;
-  const numberWidth = trackedWidth(FONTS.topbar, numberLabel, 2.4);
-  ctx.fillStyle = "#aeb8c4";
-  drawTracked(ctx, numberLabel, WIDTH - PAD_X - numberWidth, 17, 2.4);
+  const pillText = status.label.toUpperCase();
+  const pillTextWidth = trackedWidth(FONTS.pill, pillText, 1.4);
+  const pillHeight = 34;
+  const pillWidth = 16 + 8 + 9 + pillTextWidth + 16;
+  const pillX = WIDTH - PAD_X - pillWidth;
+  const pillY = (topbarHeight - pillHeight) / 2;
 
-  ctx.fillStyle = COLORS.hairline;
+  drawRoundedRect(ctx, pillX, pillY, pillWidth, pillHeight, 8);
+  const pillFill = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillHeight);
+  pillFill.addColorStop(0, "rgba(255,255,255,0.10)");
+  pillFill.addColorStop(1, "rgba(255,255,255,0.02)");
+  ctx.fillStyle = pillFill;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.22)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(pillX + 16 + 4, pillY + pillHeight / 2, 4, 0, Math.PI * 2);
+  ctx.fillStyle = status.accent;
+  ctx.fill();
+
+  ctx.font = FONTS.pill;
+  ctx.fillStyle = "#e6ecf3";
+  ctx.textBaseline = "middle";
+  drawTracked(ctx, pillText, pillX + 16 + 8 + 9, pillY + pillHeight / 2 + 1, 1.4);
+  ctx.textBaseline = "top";
+
+  ctx.fillStyle = COLORS.divider;
   ctx.fillRect(0, topbarHeight, WIDTH, 1);
 
   const avatarX = CONTENT_X;
@@ -480,66 +492,38 @@ async function renderApplicationCard({ application, user = null, familyName = "�
 
   ctx.restore();
 
-  ctx.strokeStyle = "rgba(255,255,255,0.16)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(avatarCx, avatarCy, avatarSize / 2 - 0.5, 0, Math.PI * 2);
+  ctx.arc(avatarCx, avatarCy, avatarSize / 2 - 0.6, 0, Math.PI * 2);
   ctx.stroke();
-
-  const pillText = status.label.toUpperCase();
-  const pillTextWidth = trackedWidth(FONTS.pill, pillText, 1.4);
-  const pillWidth = 18 + 7 + 9 + pillTextWidth + 18;
-  const pillHeight = 36;
-  const pillX = WIDTH - PAD_X - pillWidth;
-  const pillY = headerTop + (avatarSize - pillHeight) / 2;
-
-  drawRoundedRect(ctx, pillX, pillY, pillWidth, pillHeight, 8);
-  const pillFill = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillHeight);
-  pillFill.addColorStop(0, "rgba(255,255,255,0.10)");
-  pillFill.addColorStop(1, "rgba(255,255,255,0.02)");
-  ctx.fillStyle = pillFill;
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(pillX + 18 + 3.5, pillY + pillHeight / 2, 3.5, 0, Math.PI * 2);
-  ctx.fillStyle = status.accent;
-  ctx.fill();
-
-  ctx.font = FONTS.pill;
-  ctx.fillStyle = "#dfe6ee";
-  ctx.textBaseline = "middle";
-  drawTracked(ctx, pillText, pillX + 18 + 7 + 9, pillY + pillHeight / 2 + 1, 1.4);
-  ctx.textBaseline = "top";
 
   const textX = avatarX + avatarSize + 22;
-  const textMaxWidth = pillX - textX - 26;
+
   const displayName = nickname.toUpperCase();
+  drawCrown(ctx, textX, headerTop + 12, 28, "#cfd6de");
 
   ctx.font = FONTS.name;
-  const nameLines = wrapLines(displayName, FONTS.name, textMaxWidth - 38, 1);
-  const nameHeight = 36;
-  drawCrown(ctx, textX, headerTop + 14, 26, "#cfd6de");
-
-  ctx.fillStyle = chromeGradient(ctx, textX, headerTop + 10, nameHeight);
-  ctx.fillText(nameLines[0], textX + 38, headerTop + 10);
+  ctx.fillStyle = chromeGradient(ctx, textX, headerTop + 10, 34);
+  const nameLines = wrapLines(displayName, FONTS.name, CONTENT_WIDTH - (textX - CONTENT_X) - 38, 1);
+  nameLines.forEach((line, index) => {
+    ctx.fillText(line, textX + 38, headerTop + 10 + index * 40);
+  });
 
   ctx.font = FONTS.tagline;
-  ctx.fillStyle = "#7d8794";
-  drawTracked(ctx, "СЕМЬЯ · УВАЖЕНИЕ · РАЗВИТИЕ", textX + 38, headerTop + 58, 2.6);
+  ctx.fillStyle = "#86909d";
+  drawTracked(ctx, "СЕМЬЯ · УВАЖЕНИЕ · РАЗВИТИЕ", textX + 38, headerTop + 56, 2.4);
 
   rowLayout.forEach((row, index) => {
     const top = rowOffsets[index];
 
-    drawChip(ctx, CONTENT_X, top + 16, row.key.toUpperCase(), FONTS.label, 2.2);
+    drawChip(ctx, CONTENT_X, top + 16, row.key.toUpperCase(), FONTS.label, 2.4);
 
     ctx.font = FONTS.value;
     ctx.fillStyle = row.muted ? COLORS.valueMuted : COLORS.value;
-    const valueTop = top + 16 + 30 + 12;
+    const valueTop = top + 16 + CHIP_HEIGHT + 14;
     row.lines.forEach((line, lineIndex) => {
-      ctx.fillText(line, CONTENT_X, valueTop + lineIndex * 28);
+      ctx.fillText(line, CONTENT_X, valueTop + lineIndex * 34);
     });
 
     ctx.fillStyle = COLORS.hairline;
@@ -549,51 +533,51 @@ async function renderApplicationCard({ application, user = null, familyName = "�
   sections.forEach((section, index) => {
     const top = sectionOffsets[index];
 
-    drawChip(ctx, CONTENT_X, top, section.title.toUpperCase(), FONTS.section, 2.2);
+    drawChip(ctx, CONTENT_X, top, section.title.toUpperCase(), FONTS.section, 2.4);
 
-    const panelTop = top + 30 + 12;
-    const panelHeight = section.height - 30 - 12;
+    const panelTop = top + CHIP_HEIGHT + 14;
+    const panelHeight = section.height - CHIP_HEIGHT - 14;
 
-    drawRoundedRect(ctx, CONTENT_X, panelTop, CONTENT_WIDTH, panelHeight, 10);
+    drawRoundedRect(ctx, CONTENT_X, panelTop, CONTENT_WIDTH, panelHeight, 12);
     const panelFill = ctx.createLinearGradient(CONTENT_X, panelTop, CONTENT_X + CONTENT_WIDTH, panelTop + panelHeight);
-    panelFill.addColorStop(0, "rgba(255,255,255,0.045)");
-    panelFill.addColorStop(1, "rgba(255,255,255,0.012)");
+    panelFill.addColorStop(0, "rgba(255,255,255,0.05)");
+    panelFill.addColorStop(1, "rgba(255,255,255,0.015)");
     ctx.fillStyle = panelFill;
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.strokeStyle = "rgba(255,255,255,0.11)";
     ctx.lineWidth = 1;
     ctx.stroke();
 
     const accent = ctx.createLinearGradient(CONTENT_X, panelTop, CONTENT_X, panelTop + panelHeight);
-    accent.addColorStop(0, "rgba(238,243,249,0.75)");
+    accent.addColorStop(0, "rgba(238,243,249,0.8)");
     accent.addColorStop(1, "rgba(238,243,249,0)");
     ctx.fillStyle = accent;
-    ctx.fillRect(CONTENT_X + 1, panelTop + 10, 2, panelHeight - 20);
+    ctx.fillRect(CONTENT_X + 1, panelTop + 12, 3, panelHeight - 24);
 
     ctx.font = FONTS.body;
     ctx.fillStyle = COLORS.body;
     section.lines.forEach((line, lineIndex) => {
-      ctx.fillText(line, CONTENT_X + 18, panelTop + 16 + lineIndex * 27);
+      ctx.fillText(line, CONTENT_X + 20, panelTop + 18 + lineIndex * 38);
     });
   });
 
   ctx.fillStyle = COLORS.divider;
   ctx.fillRect(0, footerLineY, WIDTH, 1);
 
-  const footerTextY = footerLineY + 17;
+  const footerTextY = footerLineY + 20;
 
-  drawCrown(ctx, CONTENT_X, footerTextY - 2, 18, "#c9d2dc");
+  drawCrown(ctx, CONTENT_X, footerTextY - 3, 20, "#c9d2dc");
   ctx.font = FONTS.footerStrong;
-  ctx.fillStyle = chromeGradient(ctx, CONTENT_X, footerTextY - 2, 14);
-  drawTracked(ctx, familyName.toUpperCase(), CONTENT_X + 26, footerTextY, 2);
+  ctx.fillStyle = chromeGradient(ctx, CONTENT_X, footerTextY - 3, 16);
+  const familyLabel = familyName.toUpperCase();
+  drawTracked(ctx, familyLabel, CONTENT_X + 28, footerTextY, 2);
 
   const dateText = formatDate(application.closedAt || application.createdAt, timezone);
   const footerRight = reviewerName ? `${dateText} · @${reviewerName}` : dateText;
   const footerRightWidth = trackedWidth(FONTS.footer, footerRight, 1.6);
 
-  ctx.font = FONTS.footer;
   ctx.fillStyle = COLORS.footer;
-  drawTracked(ctx, footerRight, WIDTH - PAD_X - footerRightWidth, footerTextY, 1.6);
+  drawTracked(ctx, footerRight, WIDTH - PAD_X - footerRightWidth, footerTextY + 1, 1.6);
 
   return canvas.toBuffer("image/jpeg", 92);
 }
