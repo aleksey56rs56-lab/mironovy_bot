@@ -716,11 +716,6 @@ async function createTicketChannel(guild, application, user) {
     embeds: [ticketGreetingEmbed(application, user)]
   }).catch((error) => log.warn(`Не удалось отправить приветствие в тикет: ${error.message}`));
 
-  await channel.send({
-    ...await applicationPayload(application, user),
-    components: reviewButtons(application)
-  }).catch((error) => log.warn(`Не удалось отправить анкету в тикет: ${error.message}`));
-
   return channel;
 }
 
