@@ -85,7 +85,6 @@ const COLORS = {
 };
 
 const PANEL_COLOR = 0x000000;
-const WELCOME_COLOR = 0x5865f2;
 
 const STATUS_LABELS = {
   open: "ожидает рассмотрения",
@@ -240,23 +239,6 @@ function panelEmbed() {
   }
 
   return embed;
-}
-
-function welcomeEmbed(member) {
-  const lines = [
-    "**Добро пожаловать в семью**",
-    `Рады видеть тебя, <@${member.id}>!`,
-    "",
-    "**Ник на сервере**",
-    "Поставь ник по форме:",
-    "`Ник в игре | Статик`",
-    "Пример: `Алексей Миронов | 128391`"
-  ];
-
-  return new EmbedBuilder()
-    .setColor(WELCOME_COLOR)
-    .setDescription(lines.join("\n"))
-    .setTimestamp();
 }
 
 function panelButtons() {
@@ -991,19 +973,6 @@ client.once(Events.ClientReady, async (readyClient) => {
 
   if (!config.applicationChannelId && !config.logChannelId) {
     log.warn("Не задан APPLICATION_CHANNEL_ID — заявки некуда отправлять.");
-  }
-});
-
-client.on(Events.GuildMemberAdd, async (member) => {
-  if (member.user.bot) {
-    return;
-  }
-
-  try {
-    await member.send({ embeds: [welcomeEmbed(member)] });
-    log.info(`Приветствие в ЛС отправлено: ${member.user.tag} (${member.id})`);
-  } catch (error) {
-    log.warn(`Приветствие в ЛС не ушло ${member.user.tag}: ${error.message}`);
   }
 });
 
