@@ -205,7 +205,7 @@ async function renderApplicationCard({ application, user = null, familyName = "�
 
   const blocks = [
     { label: "ОПЫТ / ПРОШЛЫЕ СЕМЬИ", text: answers.experience },
-    { label: "ПОЧЕМУ К НАМ", text: answers.reason }
+    { label: "ПОЧЕМУ ИМЕННО МЫ", text: answers.reason }
   ].map((block) => {
     const lines = wrapLines(block.text || "—", FONTS.body, CONTENT_WIDTH - 40, 0);
     const bodyHeight = 16 + lines.length * lineHeight(21, 1.5) + 16;
